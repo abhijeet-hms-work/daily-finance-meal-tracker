@@ -118,4 +118,34 @@ test("API login, meal logging, future-date blocking, and EMI interest calculatio
   );
   assert.equal(resEmi.statusCode, 200);
   assert.equal(JSON.parse(resEmi.body).interest, 800);
+
+  // People / Payables with monthly interest rate
+  const resPayable = mockRes();
+  await handleApi(
+    mockReq(
+      "POST",
+      "/api/payables",
+      { personName: "Rahul", principalAmount: 50000, monthlyInterestRate: 2 },
+      cookie
+    ),
+    resPayable,
+    new URL("http://localhost/api/payables")
+  );
+  assert.equal(resPayable.statusCode, 201);
+  const payable = JSON.parse(resPayable.body);
+  assert.equal(payable.monthlyInterestRate, 2);
+
+  const resPayLog = mockRes();
+  await handleApi(
+    mockReq(
+      "POST",
+      "/api/payable-payments",
+      { payableId: payable.id, date: today, amount: 6000, interestPaid: 1000, principalPaid: 5000 },
+      cookie
+    ),
+    resPayLog,
+    new URL("http://localhost/api/payable-payments")
+  );
+  assert.equal(resPayLog.statusCode, 201);
+  assert.equal(JSON.parse(resPayLog.body).principalPaid, 5000);
 });

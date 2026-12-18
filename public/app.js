@@ -6,6 +6,8 @@ const state = {
   emis: [],
   emiPayments: [],
   emiMonthly: {},
+  payables: [],
+  payablePayments: [],
   activeTab: "meals",
   selectedDate: toIsoDate(new Date()),
   viewYear: new Date().getFullYear(),
@@ -14,6 +16,8 @@ const state = {
   expViewMonth: new Date().getMonth(),
   emiViewYear: new Date().getFullYear(),
   emiViewMonth: new Date().getMonth(),
+  payViewYear: new Date().getFullYear(),
+  payViewMonth: new Date().getMonth(),
   expCategory: "Personal",
   draftMeals: null,
   draftSlot: "morning"
@@ -93,6 +97,8 @@ async function fetchData() {
   state.emis = data.emis || [];
   state.emiPayments = data.emiPayments || [];
   state.emiMonthly = data.emiMonthly || {};
+  state.payables = data.payables || [];
+  state.payablePayments = data.payablePayments || [];
   const expDateInput = document.getElementById("exp-date");
   if (expDateInput && !expDateInput.value) {
     expDateInput.value = toIsoDate(new Date());
@@ -168,6 +174,7 @@ function renderAll() {
   renderPayments();
   renderExpenses();
   renderEmis();
+  renderPayables();
 }
 
 function renderHeaderAndStats() {
@@ -473,6 +480,9 @@ document.getElementById("btn-export").addEventListener("click", () => {
   } else if (state.activeTab === "emis") {
     const monthPrefix = `${state.emiViewYear}-${String(state.emiViewMonth + 1).padStart(2, "0")}`;
     window.location.href = `/api/export/emis-csv?month=${monthPrefix}`;
+  } else if (state.activeTab === "payables") {
+    const monthPrefix = `${state.payViewYear}-${String(state.payViewMonth + 1).padStart(2, "0")}`;
+    window.location.href = `/api/export/payables-csv?month=${monthPrefix}`;
   } else {
     const monthPrefix = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, "0")}`;
     window.location.href = `/api/export/csv?month=${monthPrefix}`;
@@ -491,6 +501,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.getElementById("tab-meals").classList.toggle("hidden", state.activeTab !== "meals");
     document.getElementById("tab-expenses").classList.toggle("hidden", state.activeTab !== "expenses");
     document.getElementById("tab-emis").classList.toggle("hidden", state.activeTab !== "emis");
+    document.getElementById("tab-payables").classList.toggle("hidden", state.activeTab !== "payables");
   });
 });
 
@@ -1130,7 +1141,327 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
   }
 
   document.getElementById("login-password").value = "";
-  await checkAuth();
+  await // People / Payables with Monthly Interest
+function renderPayables() {
+  const year = state.payViewYear;
+  const month = state.payViewMonth;
+  const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const monthTitle = formatMonthTitle(year, month);
+
+  const now = new Date();
+  document.getElementById("btn-pay-next-month").disabled =
+    year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth());
+
+  let totalRemaining = 0;
+  let totalMonthlyInterest = 0;
+
+  const grid = document.getElementById("payables-grid");
+  grid.innerHTML = "";
+
+  if (state.payables.length === 0) {
+    grid.innerHTML =
+      '<p class="muted">No people added yet. Click "+ Add Person" to track money owed with monthly interest.</p>';
+  } else {
+    for (const item of state.payables) {
+      const pays = state.payablePayments.filter((p) => p.payableId === item.id);
+      const loggedPrincipal = pays.reduce((sum, p) => sum + (p.principalPaid || 0), 0);
+      const loggedInterest = pays.reduce((sum, p) => sum + (p.interestPaid || 0), 0);
+
+      const totalPrincipalPaid = (item.carriedPrincipal || 0) + loggedPrincipal;
+      const totalInterestPaid = (item.carriedInterest || 0) + loggedInterest;
+      const remaining = Math.max(0, item.principalAmount - totalPrincipalPaid);
+      const monthlyInterestDue = Math.round(remaining * ((item.monthlyInterestRate || 0) / 100));
+      const pct =
+        item.principalAmount > 0
+          ? Math.min(100, Math.round((totalPrincipalPaid / item.principalAmount) * 100))
+          : 0;
+
+      totalRemaining += remaining;
+      totalMonthlyInterest += monthlyInterestDue;
+
+      const rateBadge =
+        item.monthlyInterestRate > 0
+          ? `<span class="rate-badge">${item.monthlyInterestRate}% / mo</span>`
+          : '<span class="emi-flex-tag">0% Interest-free</span>';
+
+      const card = document.createElement("div");
+      card.className = "emi-card";
+      card.innerHTML = `
+        <div class="emi-card-top">
+          <div class="emi-name">${escapeHtml(item.personName)}</div>
+          ${rateBadge}
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width: ${pct}%; background: #e11d48;"></div>
+        </div>
+        <div class="emi-stats">
+          <div><span>Borrowed</span><strong>${formatCurrency(item.principalAmount)}</strong></div>
+          <div><span>Remaining</span><strong>${formatCurrency(remaining)}</strong></div>
+          <div><span>Interest / Month</span><strong>${formatCurrency(monthlyInterestDue)}</strong></div>
+          <div><span>Interest Paid</span><strong>${formatCurrency(totalInterestPaid)}</strong></div>
+          <div><span>Principal Paid</span><strong>${formatCurrency(totalPrincipalPaid)}</strong></div>
+          <div><span>Note</span><strong>${escapeHtml(item.note || "—")}</strong></div>
+        </div>
+        <div class="emi-card-actions">
+          <div class="emi-card-links">
+            <button type="button" class="link-btn btn-edit-payable">Edit</button>
+            <button type="button" class="link-btn danger btn-del-payable">Delete</button>
+          </div>
+          <button type="button" class="btn btn-primary btn-small btn-pay-person">Pay</button>
+        </div>
+      `;
+
+      card.querySelector(".btn-edit-payable").addEventListener("click", () => {
+        document.getElementById("modal-payable-title").textContent = `Edit ${item.personName}`;
+        document.getElementById("payable-edit-id").value = item.id;
+        document.getElementById("payable-name").value = item.personName;
+        document.getElementById("payable-principal").value = item.principalAmount;
+        document.getElementById("payable-rate").value = item.monthlyInterestRate || 0;
+        document.getElementById("payable-carried-p").value = item.carriedPrincipal || 0;
+        document.getElementById("payable-carried-i").value = item.carriedInterest || 0;
+        document.getElementById("payable-note").value = item.note || "";
+        updatePayableRatePreview();
+        openModal("modal-payable");
+      });
+
+      card.querySelector(".btn-del-payable").addEventListener("click", async () => {
+        await fetch(`/api/payables/${item.id}`, { method: "DELETE" });
+        state.payables = state.payables.filter((x) => x.id !== item.id);
+        state.payablePayments = state.payablePayments.filter((p) => p.payableId !== item.id);
+        renderAll();
+        showToast("Person removed");
+      });
+
+      card.querySelector(".btn-pay-person").addEventListener("click", () => {
+        const todayStr = toIsoDate(new Date());
+        document.getElementById("modal-payable-pay-title").textContent = `Pay ${item.personName}`;
+        document.getElementById("payable-pay-id").value = item.id;
+        const payDate = document.getElementById("payable-pay-date");
+        payDate.max = todayStr;
+        payDate.value = todayStr;
+        document.getElementById("payable-pay-amount").value = monthlyInterestDue || "";
+        document.getElementById("payable-pay-interest").value = monthlyInterestDue || 0;
+        document.getElementById("payable-pay-principal").value = 0;
+        document.getElementById("payable-pay-note").value = "";
+        openModal("modal-payable-pay");
+      });
+
+      grid.appendChild(card);
+    }
+  }
+
+  const monthPayments = state.payablePayments
+    .filter((p) => p.date.startsWith(monthPrefix))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const monthPaidTotal = monthPayments.reduce((sum, p) => sum + p.amount, 0);
+  const monthPrincipalPaid = monthPayments.reduce((sum, p) => sum + (p.principalPaid || 0), 0);
+  const monthInterestPaid = monthPayments.reduce((sum, p) => sum + (p.interestPaid || 0), 0);
+
+  const maidMonthTotal = Object.values(state.entries)
+    .filter((e) => e.date.startsWith(monthPrefix))
+    .reduce((sum, e) => sum + e.total, 0);
+  const bucketMonthTotal = state.expenses
+    .filter((e) => e.date.startsWith(monthPrefix))
+    .reduce((sum, e) => sum + e.amount, 0);
+  const emiMonthTotal = Object.values(state.emiMonthly[monthPrefix] || {}).reduce(
+    (sum, r) => sum + (r.paid || 0),
+    0
+  );
+
+  document.getElementById("pay-total-remaining").textContent = formatCurrency(totalRemaining);
+  document.getElementById("pay-count-sub").textContent =
+    `${state.payables.length} ${state.payables.length === 1 ? "person" : "people"}`;
+  document.getElementById("pay-monthly-interest").textContent = formatCurrency(totalMonthlyInterest);
+  document.getElementById("pay-month-paid-label").textContent = `Paid (${monthTitle})`;
+  document.getElementById("pay-month-paid").textContent = formatCurrency(monthPaidTotal);
+  document.getElementById("pay-month-paid-sub").textContent =
+    `Principal ${formatCurrency(monthPrincipalPaid)} · Interest ${formatCurrency(monthInterestPaid)}`;
+  document.getElementById("pay-all-in-total").textContent = formatCurrency(
+    maidMonthTotal + bucketMonthTotal + emiMonthTotal + monthPaidTotal
+  );
+  document.getElementById("pay-all-in-sub").textContent =
+    `Maid + Bucket + EMI + People (${formatCurrency(monthPaidTotal)})`;
+
+  document.getElementById("pay-hist-month-label").textContent = monthTitle;
+
+  const nameMap = Object.fromEntries(state.payables.map((p) => [p.id, p.personName]));
+  const tbody = document.getElementById("pay-hist-tbody");
+  tbody.innerHTML = "";
+
+  if (monthPayments.length === 0) {
+    tbody.innerHTML =
+      '<tr><td colspan="7" class="empty-cell">No payments logged for this month yet.</td></tr>';
+    return;
+  }
+
+  for (const p of monthPayments) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${p.date}</td>
+      <td><span class="cat-badge">${escapeHtml(nameMap[p.payableId] || "Person")}</span></td>
+      <td><strong>${formatCurrency(p.amount)}</strong></td>
+      <td>${formatCurrency(p.principalPaid || 0)}</td>
+      <td class="muted">${formatCurrency(p.interestPaid || 0)}</td>
+      <td class="muted">${escapeHtml(p.note || "")}</td>
+      <td><button type="button" class="payment-del">Delete</button></td>
+    `;
+    tr.querySelector(".payment-del").addEventListener("click", async () => {
+      await fetch(`/api/payable-payments/${p.id}`, { method: "DELETE" });
+      state.payablePayments = state.payablePayments.filter((x) => x.id !== p.id);
+      renderAll();
+      showToast("Payment removed");
+    });
+    tbody.appendChild(tr);
+  }
+}
+
+function updatePayableRatePreview() {
+  const principal = Number(document.getElementById("payable-principal").value) || 0;
+  const rate = Number(document.getElementById("payable-rate").value) || 0;
+  const carriedP = Number(document.getElementById("payable-carried-p").value) || 0;
+  const rem = Math.max(0, principal - carriedP);
+  const monthlyInt = Math.round(rem * (rate / 100));
+  document.getElementById("payable-rate-preview").textContent =
+    `Monthly interest on ${formatCurrency(rem)}: ${formatCurrency(monthlyInt)}/mo`;
+}
+
+["payable-principal", "payable-rate", "payable-carried-p"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", updatePayableRatePreview);
+});
+
+document.getElementById("btn-add-payable").addEventListener("click", () => {
+  document.getElementById("modal-payable-title").textContent = "Add Person";
+  document.getElementById("payable-edit-id").value = "";
+  document.getElementById("payable-name").value = "";
+  document.getElementById("payable-principal").value = "";
+  document.getElementById("payable-rate").value = "0";
+  document.getElementById("payable-carried-p").value = "0";
+  document.getElementById("payable-carried-i").value = "0";
+  document.getElementById("payable-note").value = "";
+  updatePayableRatePreview();
+  openModal("modal-payable");
+});
+
+document.getElementById("form-payable").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const editId = document.getElementById("payable-edit-id").value;
+  const payload = {
+    personName: document.getElementById("payable-name").value.trim(),
+    principalAmount: Number(document.getElementById("payable-principal").value),
+    monthlyInterestRate: Number(document.getElementById("payable-rate").value || 0),
+    carriedPrincipal: Number(document.getElementById("payable-carried-p").value || 0),
+    carriedInterest: Number(document.getElementById("payable-carried-i").value || 0),
+    note: document.getElementById("payable-note").value.trim()
+  };
+
+  const url = editId ? `/api/payables/${editId}` : "/api/payables";
+  const method = editId ? "PUT" : "POST";
+  const res = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+
+  if (!res.ok) {
+    showToast("Could not save person");
+    return;
+  }
+
+  const saved = await res.json();
+  if (editId) {
+    state.payables = state.payables.map((x) => (x.id === editId ? saved : x));
+    showToast("Person updated");
+  } else {
+    state.payables.push(saved);
+    showToast("Person added");
+  }
+  closeModal("modal-payable");
+  renderAll();
+});
+
+document.getElementById("payable-pay-amount").addEventListener("input", () => {
+  const total = Number(document.getElementById("payable-pay-amount").value) || 0;
+  const interest = Number(document.getElementById("payable-pay-interest").value) || 0;
+  document.getElementById("payable-pay-principal").value = Math.max(0, total - interest);
+});
+
+document.getElementById("payable-pay-interest").addEventListener("input", () => {
+  const total = Number(document.getElementById("payable-pay-amount").value) || 0;
+  const interest = Number(document.getElementById("payable-pay-interest").value) || 0;
+  document.getElementById("payable-pay-principal").value = Math.max(0, total - interest);
+});
+
+document.getElementById("payable-pay-principal").addEventListener("input", () => {
+  const total = Number(document.getElementById("payable-pay-amount").value) || 0;
+  const principal = Number(document.getElementById("payable-pay-principal").value) || 0;
+  document.getElementById("payable-pay-interest").value = Math.max(0, total - principal);
+});
+
+document.getElementById("form-payable-pay").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payableId = document.getElementById("payable-pay-id").value;
+  const date = document.getElementById("payable-pay-date").value;
+  const amount = Number(document.getElementById("payable-pay-amount").value);
+  const interestPaid = Number(document.getElementById("payable-pay-interest").value || 0);
+  const principalPaid = Number(document.getElementById("payable-pay-principal").value || 0);
+  const note = document.getElementById("payable-pay-note").value.trim();
+
+  if (date > toIsoDate(new Date())) {
+    showToast("Cannot log future dates");
+    return;
+  }
+
+  const res = await fetch("/api/payable-payments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payableId, date, amount, principalPaid, interestPaid, note })
+  });
+
+  if (!res.ok) {
+    showToast("Could not record payment");
+    return;
+  }
+
+  const saved = await res.json();
+  state.payablePayments.unshift(saved);
+  closeModal("modal-payable-pay");
+  renderAll();
+  showToast(`Recorded ${formatCurrency(saved.amount)} payment`);
+});
+
+document.getElementById("btn-pay-prev-month").addEventListener("click", () => {
+  state.payViewMonth -= 1;
+  if (state.payViewMonth < 0) {
+    state.payViewMonth = 11;
+    state.payViewYear -= 1;
+  }
+  renderPayables();
+});
+
+document.getElementById("btn-pay-next-month").addEventListener("click", () => {
+  const now = new Date();
+  if (
+    state.payViewYear > now.getFullYear() ||
+    (state.payViewYear === now.getFullYear() && state.payViewMonth >= now.getMonth())
+  ) {
+    return;
+  }
+  state.payViewMonth += 1;
+  if (state.payViewMonth > 11) {
+    state.payViewMonth = 0;
+    state.payViewYear += 1;
+  }
+  renderPayables();
+});
+
+document.getElementById("btn-pay-curr-month").addEventListener("click", () => {
+  const now = new Date();
+  state.payViewYear = now.getFullYear();
+  state.payViewMonth = now.getMonth();
+  renderPayables();
+});
+
+checkAuth();
 });
 
 document.getElementById("btn-logout").addEventListener("click", async () => {
@@ -1166,6 +1497,326 @@ document.getElementById("input-restore-json").addEventListener("change", async (
   } finally {
     e.target.value = "";
   }
+});
+
+// People / Payables with Monthly Interest
+function renderPayables() {
+  const year = state.payViewYear;
+  const month = state.payViewMonth;
+  const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const monthTitle = formatMonthTitle(year, month);
+
+  const now = new Date();
+  document.getElementById("btn-pay-next-month").disabled =
+    year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth());
+
+  let totalRemaining = 0;
+  let totalMonthlyInterest = 0;
+
+  const grid = document.getElementById("payables-grid");
+  grid.innerHTML = "";
+
+  if (state.payables.length === 0) {
+    grid.innerHTML =
+      '<p class="muted">No people added yet. Click "+ Add Person" to track money owed with monthly interest.</p>';
+  } else {
+    for (const item of state.payables) {
+      const pays = state.payablePayments.filter((p) => p.payableId === item.id);
+      const loggedPrincipal = pays.reduce((sum, p) => sum + (p.principalPaid || 0), 0);
+      const loggedInterest = pays.reduce((sum, p) => sum + (p.interestPaid || 0), 0);
+
+      const totalPrincipalPaid = (item.carriedPrincipal || 0) + loggedPrincipal;
+      const totalInterestPaid = (item.carriedInterest || 0) + loggedInterest;
+      const remaining = Math.max(0, item.principalAmount - totalPrincipalPaid);
+      const monthlyInterestDue = Math.round(remaining * ((item.monthlyInterestRate || 0) / 100));
+      const pct =
+        item.principalAmount > 0
+          ? Math.min(100, Math.round((totalPrincipalPaid / item.principalAmount) * 100))
+          : 0;
+
+      totalRemaining += remaining;
+      totalMonthlyInterest += monthlyInterestDue;
+
+      const rateBadge =
+        item.monthlyInterestRate > 0
+          ? `<span class="rate-badge">${item.monthlyInterestRate}% / mo</span>`
+          : '<span class="emi-flex-tag">0% Interest-free</span>';
+
+      const card = document.createElement("div");
+      card.className = "emi-card";
+      card.innerHTML = `
+        <div class="emi-card-top">
+          <div class="emi-name">${escapeHtml(item.personName)}</div>
+          ${rateBadge}
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width: ${pct}%; background: #e11d48;"></div>
+        </div>
+        <div class="emi-stats">
+          <div><span>Borrowed</span><strong>${formatCurrency(item.principalAmount)}</strong></div>
+          <div><span>Remaining</span><strong>${formatCurrency(remaining)}</strong></div>
+          <div><span>Interest / Month</span><strong>${formatCurrency(monthlyInterestDue)}</strong></div>
+          <div><span>Interest Paid</span><strong>${formatCurrency(totalInterestPaid)}</strong></div>
+          <div><span>Principal Paid</span><strong>${formatCurrency(totalPrincipalPaid)}</strong></div>
+          <div><span>Note</span><strong>${escapeHtml(item.note || "—")}</strong></div>
+        </div>
+        <div class="emi-card-actions">
+          <div class="emi-card-links">
+            <button type="button" class="link-btn btn-edit-payable">Edit</button>
+            <button type="button" class="link-btn danger btn-del-payable">Delete</button>
+          </div>
+          <button type="button" class="btn btn-primary btn-small btn-pay-person">Pay</button>
+        </div>
+      `;
+
+      card.querySelector(".btn-edit-payable").addEventListener("click", () => {
+        document.getElementById("modal-payable-title").textContent = `Edit ${item.personName}`;
+        document.getElementById("payable-edit-id").value = item.id;
+        document.getElementById("payable-name").value = item.personName;
+        document.getElementById("payable-principal").value = item.principalAmount;
+        document.getElementById("payable-rate").value = item.monthlyInterestRate || 0;
+        document.getElementById("payable-carried-p").value = item.carriedPrincipal || 0;
+        document.getElementById("payable-carried-i").value = item.carriedInterest || 0;
+        document.getElementById("payable-note").value = item.note || "";
+        updatePayableRatePreview();
+        openModal("modal-payable");
+      });
+
+      card.querySelector(".btn-del-payable").addEventListener("click", async () => {
+        await fetch(`/api/payables/${item.id}`, { method: "DELETE" });
+        state.payables = state.payables.filter((x) => x.id !== item.id);
+        state.payablePayments = state.payablePayments.filter((p) => p.payableId !== item.id);
+        renderAll();
+        showToast("Person removed");
+      });
+
+      card.querySelector(".btn-pay-person").addEventListener("click", () => {
+        const todayStr = toIsoDate(new Date());
+        document.getElementById("modal-payable-pay-title").textContent = `Pay ${item.personName}`;
+        document.getElementById("payable-pay-id").value = item.id;
+        const payDate = document.getElementById("payable-pay-date");
+        payDate.max = todayStr;
+        payDate.value = todayStr;
+        document.getElementById("payable-pay-amount").value = monthlyInterestDue || "";
+        document.getElementById("payable-pay-interest").value = monthlyInterestDue || 0;
+        document.getElementById("payable-pay-principal").value = 0;
+        document.getElementById("payable-pay-note").value = "";
+        openModal("modal-payable-pay");
+      });
+
+      grid.appendChild(card);
+    }
+  }
+
+  const monthPayments = state.payablePayments
+    .filter((p) => p.date.startsWith(monthPrefix))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const monthPaidTotal = monthPayments.reduce((sum, p) => sum + p.amount, 0);
+  const monthPrincipalPaid = monthPayments.reduce((sum, p) => sum + (p.principalPaid || 0), 0);
+  const monthInterestPaid = monthPayments.reduce((sum, p) => sum + (p.interestPaid || 0), 0);
+
+  const maidMonthTotal = Object.values(state.entries)
+    .filter((e) => e.date.startsWith(monthPrefix))
+    .reduce((sum, e) => sum + e.total, 0);
+  const bucketMonthTotal = state.expenses
+    .filter((e) => e.date.startsWith(monthPrefix))
+    .reduce((sum, e) => sum + e.amount, 0);
+  const emiMonthTotal = Object.values(state.emiMonthly[monthPrefix] || {}).reduce(
+    (sum, r) => sum + (r.paid || 0),
+    0
+  );
+
+  document.getElementById("pay-total-remaining").textContent = formatCurrency(totalRemaining);
+  document.getElementById("pay-count-sub").textContent =
+    `${state.payables.length} ${state.payables.length === 1 ? "person" : "people"}`;
+  document.getElementById("pay-monthly-interest").textContent = formatCurrency(totalMonthlyInterest);
+  document.getElementById("pay-month-paid-label").textContent = `Paid (${monthTitle})`;
+  document.getElementById("pay-month-paid").textContent = formatCurrency(monthPaidTotal);
+  document.getElementById("pay-month-paid-sub").textContent =
+    `Principal ${formatCurrency(monthPrincipalPaid)} · Interest ${formatCurrency(monthInterestPaid)}`;
+  document.getElementById("pay-all-in-total").textContent = formatCurrency(
+    maidMonthTotal + bucketMonthTotal + emiMonthTotal + monthPaidTotal
+  );
+  document.getElementById("pay-all-in-sub").textContent =
+    `Maid + Bucket + EMI + People (${formatCurrency(monthPaidTotal)})`;
+
+  document.getElementById("pay-hist-month-label").textContent = monthTitle;
+
+  const nameMap = Object.fromEntries(state.payables.map((p) => [p.id, p.personName]));
+  const tbody = document.getElementById("pay-hist-tbody");
+  tbody.innerHTML = "";
+
+  if (monthPayments.length === 0) {
+    tbody.innerHTML =
+      '<tr><td colspan="7" class="empty-cell">No payments logged for this month yet.</td></tr>';
+    return;
+  }
+
+  for (const p of monthPayments) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${p.date}</td>
+      <td><span class="cat-badge">${escapeHtml(nameMap[p.payableId] || "Person")}</span></td>
+      <td><strong>${formatCurrency(p.amount)}</strong></td>
+      <td>${formatCurrency(p.principalPaid || 0)}</td>
+      <td class="muted">${formatCurrency(p.interestPaid || 0)}</td>
+      <td class="muted">${escapeHtml(p.note || "")}</td>
+      <td><button type="button" class="payment-del">Delete</button></td>
+    `;
+    tr.querySelector(".payment-del").addEventListener("click", async () => {
+      await fetch(`/api/payable-payments/${p.id}`, { method: "DELETE" });
+      state.payablePayments = state.payablePayments.filter((x) => x.id !== p.id);
+      renderAll();
+      showToast("Payment removed");
+    });
+    tbody.appendChild(tr);
+  }
+}
+
+function updatePayableRatePreview() {
+  const principal = Number(document.getElementById("payable-principal").value) || 0;
+  const rate = Number(document.getElementById("payable-rate").value) || 0;
+  const carriedP = Number(document.getElementById("payable-carried-p").value) || 0;
+  const rem = Math.max(0, principal - carriedP);
+  const monthlyInt = Math.round(rem * (rate / 100));
+  document.getElementById("payable-rate-preview").textContent =
+    `Monthly interest on ${formatCurrency(rem)}: ${formatCurrency(monthlyInt)}/mo`;
+}
+
+["payable-principal", "payable-rate", "payable-carried-p"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", updatePayableRatePreview);
+});
+
+document.getElementById("btn-add-payable").addEventListener("click", () => {
+  document.getElementById("modal-payable-title").textContent = "Add Person";
+  document.getElementById("payable-edit-id").value = "";
+  document.getElementById("payable-name").value = "";
+  document.getElementById("payable-principal").value = "";
+  document.getElementById("payable-rate").value = "0";
+  document.getElementById("payable-carried-p").value = "0";
+  document.getElementById("payable-carried-i").value = "0";
+  document.getElementById("payable-note").value = "";
+  updatePayableRatePreview();
+  openModal("modal-payable");
+});
+
+document.getElementById("form-payable").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const editId = document.getElementById("payable-edit-id").value;
+  const payload = {
+    personName: document.getElementById("payable-name").value.trim(),
+    principalAmount: Number(document.getElementById("payable-principal").value),
+    monthlyInterestRate: Number(document.getElementById("payable-rate").value || 0),
+    carriedPrincipal: Number(document.getElementById("payable-carried-p").value || 0),
+    carriedInterest: Number(document.getElementById("payable-carried-i").value || 0),
+    note: document.getElementById("payable-note").value.trim()
+  };
+
+  const url = editId ? `/api/payables/${editId}` : "/api/payables";
+  const method = editId ? "PUT" : "POST";
+  const res = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+
+  if (!res.ok) {
+    showToast("Could not save person");
+    return;
+  }
+
+  const saved = await res.json();
+  if (editId) {
+    state.payables = state.payables.map((x) => (x.id === editId ? saved : x));
+    showToast("Person updated");
+  } else {
+    state.payables.push(saved);
+    showToast("Person added");
+  }
+  closeModal("modal-payable");
+  renderAll();
+});
+
+document.getElementById("payable-pay-amount").addEventListener("input", () => {
+  const total = Number(document.getElementById("payable-pay-amount").value) || 0;
+  const interest = Number(document.getElementById("payable-pay-interest").value) || 0;
+  document.getElementById("payable-pay-principal").value = Math.max(0, total - interest);
+});
+
+document.getElementById("payable-pay-interest").addEventListener("input", () => {
+  const total = Number(document.getElementById("payable-pay-amount").value) || 0;
+  const interest = Number(document.getElementById("payable-pay-interest").value) || 0;
+  document.getElementById("payable-pay-principal").value = Math.max(0, total - interest);
+});
+
+document.getElementById("payable-pay-principal").addEventListener("input", () => {
+  const total = Number(document.getElementById("payable-pay-amount").value) || 0;
+  const principal = Number(document.getElementById("payable-pay-principal").value) || 0;
+  document.getElementById("payable-pay-interest").value = Math.max(0, total - principal);
+});
+
+document.getElementById("form-payable-pay").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payableId = document.getElementById("payable-pay-id").value;
+  const date = document.getElementById("payable-pay-date").value;
+  const amount = Number(document.getElementById("payable-pay-amount").value);
+  const interestPaid = Number(document.getElementById("payable-pay-interest").value || 0);
+  const principalPaid = Number(document.getElementById("payable-pay-principal").value || 0);
+  const note = document.getElementById("payable-pay-note").value.trim();
+
+  if (date > toIsoDate(new Date())) {
+    showToast("Cannot log future dates");
+    return;
+  }
+
+  const res = await fetch("/api/payable-payments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payableId, date, amount, principalPaid, interestPaid, note })
+  });
+
+  if (!res.ok) {
+    showToast("Could not record payment");
+    return;
+  }
+
+  const saved = await res.json();
+  state.payablePayments.unshift(saved);
+  closeModal("modal-payable-pay");
+  renderAll();
+  showToast(`Recorded ${formatCurrency(saved.amount)} payment`);
+});
+
+document.getElementById("btn-pay-prev-month").addEventListener("click", () => {
+  state.payViewMonth -= 1;
+  if (state.payViewMonth < 0) {
+    state.payViewMonth = 11;
+    state.payViewYear -= 1;
+  }
+  renderPayables();
+});
+
+document.getElementById("btn-pay-next-month").addEventListener("click", () => {
+  const now = new Date();
+  if (
+    state.payViewYear > now.getFullYear() ||
+    (state.payViewYear === now.getFullYear() && state.payViewMonth >= now.getMonth())
+  ) {
+    return;
+  }
+  state.payViewMonth += 1;
+  if (state.payViewMonth > 11) {
+    state.payViewMonth = 0;
+    state.payViewYear += 1;
+  }
+  renderPayables();
+});
+
+document.getElementById("btn-pay-curr-month").addEventListener("click", () => {
+  const now = new Date();
+  state.payViewYear = now.getFullYear();
+  state.payViewMonth = now.getMonth();
+  renderPayables();
 });
 
 checkAuth();

@@ -405,6 +405,179 @@ async function handleApi(req, res, url) {
     return res.end(csv);
   }
 
+  if (req.method === "POST" && pathname === "/api/payables") {
+    const body = await readJsonBody(req);
+    const personName = String(body.personName || "").trim();
+    const principalAmount = Number(body.principalAmount);
+    const monthlyInterestRate = Number(body.monthlyInterestRate || 0);
+    const carriedPrincipal = Number(body.carriedPrincipal || 0);
+    const carriedInterest = Number(body.carriedInterest || 0);
+    const note = String(body.note || "").trim();
+
+    if (!personName) return sendJson(res, 400, { error: "Person name is required" });
+    if (Number.isNaN(principalAmount) || principalAmount < 0) {
+      return sendJson(res, 400, { error: "Valid principalAmount required" });
+    }
+    if (Number.isNaN(monthlyInterestRate) || monthlyInterestRate < 0) {
+      return sendJson(res, 400, { error: "Valid monthlyInterestRate required" });
+    }
+    if (
+      Number.isNaN(carriedPrincipal) ||
+      carriedPrincipal < 0 ||
+      Number.isNaN(carriedInterest) ||
+      carriedInterest < 0
+    ) {
+      return sendJson(res, 400, { error: "Carried amounts must be non-negative" });
+    }
+
+    const db = readDb();
+    const payable = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      personName: personName.slice(0, 80),
+      principalAmount,
+      monthlyInterestRate,
+      carriedPrincipal,
+      carriedInterest,
+      note: note.slice(0, 200),
+      createdAt: new Date().toISOString()
+    };
+    db.payables.push(payable);
+    writeDb(db);
+    return sendJson(res, 201, payable);
+  }
+
+  if (req.method === "PUT" && pathname.startsWith("/api/payables/")) {
+    const id = pathname.slice("/api/payables/".length);
+    const body = await readJsonBody(req);
+    const db = readDb();
+    const item = db.payables.find((x) => x.id === id);
+    if (!item) return sendJson(res, 404, { error: "Payable not found" });
+
+    if (body.personName !== undefined) {
+      const trimmed = String(body.personName).trim();
+      if (!trimmed) return sendJson(res, 400, { error: "Person name cannot be empty" });
+      item.personName = trimmed.slice(0, 80);
+    }
+    if (body.principalAmount !== undefined) {
+      const v = Number(body.principalAmount);
+      if (Number.isNaN(v) || v < 0) return sendJson(res, 400, { error: "Invalid principalAmount" });
+      item.principalAmount = v;
+    }
+    if (body.monthlyInterestRate !== undefined) {
+      const v = Number(body.monthlyInterestRate);
+      if (Number.isNaN(v) || v < 0) return sendJson(res, 400, { error: "Invalid monthlyInterestRate" });
+      item.monthlyInterestRate = v;
+    }
+    if (body.carriedPrincipal !== undefined) {
+      const v = Number(body.carriedPrincipal);
+      if (Number.isNaN(v) || v < 0) return sendJson(res, 400, { error: "Invalid carriedPrincipal" });
+      item.carriedPrincipal = v;
+    }
+    if (body.carriedInterest !== undefined) {
+      const v = Number(body.carriedInterest);
+      if (Number.isNaN(v) || v < 0) return sendJson(res, 400, { error: "Invalid carriedInterest" });
+      item.carriedInterest = v;
+    }
+    if (body.note !== undefined) {
+      item.note = String(body.note).slice(0, 200);
+    }
+
+    writeDb(db);
+    return sendJson(res, 200, item);
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/payables/")) {
+    const id = pathname.slice("/api/payables/".length);
+    const db = readDb();
+    db.payables = db.payables.filter((x) => x.id !== id);
+    db.payablePayments = db.payablePayments.filter((p) => p.payableId !== id);
+    writeDb(db);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === "POST" && pathname === "/api/payable-payments") {
+    const body = await readJsonBody(req);
+    const payableId = String(body.payableId || "");
+    const date = String(body.date || "");
+    const amount = Number(body.amount);
+    const interestPaid = Number(body.interestPaid || 0);
+    const principalPaid =
+      body.principalPaid !== undefined && body.principalPaid !== ""
+        ? Number(body.principalPaid)
+        : Math.max(0, amount - interestPaid);
+    const note = String(body.note || "").trim();
+
+    if (!isValidDate(date) || date > todayIsoDate()) {
+      return sendJson(res, 400, { error: "Valid non-future date required" });
+    }
+    if (Number.isNaN(amount) || amount <= 0) {
+      return sendJson(res, 400, { error: "Positive amount required" });
+    }
+    if (
+      Number.isNaN(principalPaid) ||
+      principalPaid < 0 ||
+      Number.isNaN(interestPaid) ||
+      interestPaid < 0
+    ) {
+      return sendJson(res, 400, { error: "Principal and interest must be non-negative" });
+    }
+
+    const db = readDb();
+    const payable = db.payables.find((x) => x.id === payableId);
+    if (!payable) return sendJson(res, 404, { error: "Person payable not found" });
+
+    const payment = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      payableId,
+      date,
+      amount,
+      principalPaid,
+      interestPaid,
+      note: note.slice(0, 200),
+      createdAt: new Date().toISOString()
+    };
+    db.payablePayments.unshift(payment);
+    writeDb(db);
+    return sendJson(res, 201, payment);
+  }
+
+  if (req.method === "DELETE" && pathname.startsWith("/api/payable-payments/")) {
+    const id = pathname.slice("/api/payable-payments/".length);
+    const db = readDb();
+    db.payablePayments = db.payablePayments.filter((p) => p.id !== id);
+    writeDb(db);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === "GET" && pathname === "/api/export/payables-csv") {
+    const db = readDb();
+    const month = url.searchParams.get("month");
+    const nameMap = Object.fromEntries(db.payables.map((p) => [p.id, p.personName]));
+    const items = db.payablePayments
+      .filter((p) => (!month ? true : p.date.startsWith(month)))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const rows = [["Date", "Person", "Total Paid", "Principal Paid", "Interest Paid", "Note"]];
+    for (const p of items) {
+      rows.push([
+        p.date,
+        escapeCsvCell(nameMap[p.payableId] || "Person"),
+        p.amount,
+        p.principalPaid,
+        p.interestPaid,
+        escapeCsvCell(p.note || "")
+      ]);
+    }
+
+    const csv = rows.map((r) => r.join(",")).join("\n");
+    const filename = month ? `people-payments-${month}.csv` : "people-payments-all.csv";
+    res.writeHead(200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${filename}"`
+    });
+    return res.end(csv);
+  }
+
   if (req.method === "GET" && pathname === "/api/export/csv") {
     const db = readDb();
     const month = url.searchParams.get("month");

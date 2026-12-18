@@ -47,7 +47,9 @@ function ensureDb() {
       expenses: [],
       emis: [...DEFAULT_EMIS],
       emiPayments: [],
-      emiMonthly: {}
+      emiMonthly: {},
+      payables: [],
+      payablePayments: []
     };
     fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
   }
@@ -61,6 +63,8 @@ function readDb() {
   if (!Array.isArray(db.emis)) db.emis = [];
   if (!Array.isArray(db.emiPayments)) db.emiPayments = [];
   if (!db.emiMonthly || typeof db.emiMonthly !== "object") db.emiMonthly = {};
+  if (!Array.isArray(db.payables)) db.payables = [];
+  if (!Array.isArray(db.payablePayments)) db.payablePayments = [];
   if (!db.entries) db.entries = {};
 
   if (db.emis.length === 0) {

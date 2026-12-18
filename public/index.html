@@ -62,6 +62,9 @@
       <button type="button" class="tab-btn" data-tab="emis" role="tab" aria-selected="false">
         🏦 EMIs
       </button>
+      <button type="button" class="tab-btn" data-tab="payables" role="tab" aria-selected="false">
+        🤝 People
+      </button>
     </nav>
 
     <div id="tab-meals">
@@ -380,6 +383,74 @@
         <div id="emi-cards-grid" class="emi-grid"></div>
       </section>
     </div>
+
+    <!-- Tab 4: People / Payables with Monthly Interest -->
+    <div id="tab-payables" class="hidden">
+      <section class="summary-grid" aria-label="People payables summary">
+        <div class="stat-card accent-rose">
+          <span class="stat-label">Remaining Principal</span>
+          <strong class="stat-value" id="pay-total-remaining">₹0</strong>
+          <span class="stat-sub" id="pay-count-sub">0 people</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Monthly Interest Due</span>
+          <strong class="stat-value" id="pay-monthly-interest">₹0</strong>
+          <span class="stat-sub">Auto-calculated per month</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label" id="pay-month-paid-label">Paid This Month</span>
+          <strong class="stat-value" id="pay-month-paid">₹0</strong>
+          <span class="stat-sub" id="pay-month-paid-sub">Principal ₹0 · Interest ₹0</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">All-in Month Outflow</span>
+          <strong class="stat-value" id="pay-all-in-total">₹0</strong>
+          <span class="stat-sub" id="pay-all-in-sub">Maid + Bucket + EMI + People</span>
+        </div>
+      </section>
+
+      <section class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <div>
+            <h2>People You Owe</h2>
+            <p class="muted">Track borrowed money, monthly interest rate (%), and payments</p>
+          </div>
+          <button id="btn-add-payable" class="btn btn-primary btn-small">+ Add Person</button>
+        </div>
+        <div id="payables-grid" class="emi-grid">
+          <p class="muted">No people added yet. Click "+ Add Person" to track money owed with monthly interest.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>People Payment History (<span id="pay-hist-month-label">This Month</span>)</h2>
+          <div class="month-nav">
+            <button id="btn-pay-prev-month" class="icon-btn" title="Previous month" aria-label="Previous month">‹</button>
+            <button id="btn-pay-curr-month" class="btn btn-small btn-ghost">This Month</button>
+            <button id="btn-pay-next-month" class="icon-btn" title="Next month" aria-label="Next month">›</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Person</th>
+                <th>Total Paid</th>
+                <th>Principal Cut</th>
+                <th>Interest Paid</th>
+                <th>Note</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="pay-hist-tbody">
+              <tr><td colspan="7" class="empty-cell">No payments logged for this month yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </div>
 
   <!-- Settings Modal -->
@@ -530,6 +601,94 @@
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost modal-close" data-close="modal-emi-pay">Cancel</button>
+          <button type="submit" class="btn btn-primary">Record Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add/Edit Person Payable Modal -->
+  <div id="modal-payable" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-payable-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-payable-title">Add Person</h3>
+        <button class="icon-btn modal-close" data-close="modal-payable">&times;</button>
+      </div>
+      <form id="form-payable" class="modal-body">
+        <input type="hidden" id="payable-edit-id" />
+        <div class="field-row">
+          <label for="payable-name">Person Name</label>
+          <input type="text" id="payable-name" placeholder="e.g. Rahul, Friend, Relative..." required />
+        </div>
+        <div class="entry-details" style="margin-bottom: 0;">
+          <div class="field-row">
+            <label for="payable-principal">Total Borrowed (₹)</label>
+            <input type="number" id="payable-principal" min="0" step="1" placeholder="e.g. 50000" required />
+          </div>
+          <div class="field-row">
+            <label for="payable-rate">Interest / Month (%)</label>
+            <input type="number" id="payable-rate" min="0" step="0.1" value="0" required />
+          </div>
+        </div>
+        <small class="muted" id="payable-rate-preview">Monthly interest: ₹0/mo</small>
+        <div class="entry-details" style="margin-bottom: 0;">
+          <div class="field-row">
+            <label for="payable-carried-p">Carried Principal Paid (₹)</label>
+            <input type="number" id="payable-carried-p" min="0" step="1" value="0" required />
+          </div>
+          <div class="field-row">
+            <label for="payable-carried-i">Carried Interest Paid (₹)</label>
+            <input type="number" id="payable-carried-i" min="0" step="1" value="0" required />
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="payable-note">Note (optional)</label>
+          <input type="text" id="payable-note" placeholder="e.g. Due on 5th of every month" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost modal-close" data-close="modal-payable">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Person</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Record Payment to Person Modal -->
+  <div id="modal-payable-pay" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-payable-pay-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-payable-pay-title">Pay Person</h3>
+        <button class="icon-btn modal-close" data-close="modal-payable-pay">&times;</button>
+      </div>
+      <form id="form-payable-pay" class="modal-body">
+        <input type="hidden" id="payable-pay-id" />
+        <div class="field-row">
+          <label for="payable-pay-date">Payment Date</label>
+          <input type="date" id="payable-pay-date" required />
+        </div>
+        <div class="field-row">
+          <label for="payable-pay-amount">Total Amount Paid (₹)</label>
+          <input type="number" id="payable-pay-amount" min="1" step="1" required />
+        </div>
+        <div class="entry-details" style="margin-bottom: 0;">
+          <div class="field-row">
+            <label for="payable-pay-interest">Interest Paid (₹)</label>
+            <input type="number" id="payable-pay-interest" min="0" step="1" value="0" required />
+          </div>
+          <div class="field-row">
+            <label for="payable-pay-principal">Principal Cut (₹)</label>
+            <input type="number" id="payable-pay-principal" min="0" step="1" value="0" required />
+          </div>
+        </div>
+        <small class="muted">Pre-filled with this month's calculated interest; anything extra cuts principal.</small>
+        <div class="field-row">
+          <label for="payable-pay-note">Note (optional)</label>
+          <input type="text" id="payable-pay-note" placeholder="e.g. December interest + principal" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost modal-close" data-close="modal-payable-pay">Cancel</button>
           <button type="submit" class="btn btn-primary">Record Payment</button>
         </div>
       </form>

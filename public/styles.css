@@ -876,6 +876,27 @@ input:focus {
   border-top: 1px solid var(--border);
 }
 
+.stat-card.accent-rose {
+  background: linear-gradient(135deg, #be123c, #e11d48);
+  color: #fff;
+  border-color: transparent;
+}
+
+.stat-card.accent-rose .stat-label,
+.stat-card.accent-rose .stat-sub {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.rate-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #be123c;
+  background: #ffe4e6;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 .progress-track {
   width: 100%;
   height: 8px;
