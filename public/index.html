@@ -87,9 +87,9 @@
         <span class="stat-sub" id="stat-balance-sub">All-time accrued minus paid</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">Rate per Meal</span>
-        <strong class="stat-value" id="stat-rate">₹125</strong>
-        <span class="stat-sub" id="stat-two-rate">2 meals = ₹250</span>
+        <span class="stat-label">Meal Rates</span>
+        <strong class="stat-value" id="stat-rate" style="font-size: 1.25rem;">₹50 / ₹100 / ₹100</strong>
+        <span class="stat-sub" id="stat-two-rate">Breakfast · Lunch · Dinner</span>
       </div>
     </section>
 
@@ -109,45 +109,36 @@
           </div>
         </div>
 
-        <div class="meal-options" role="group" aria-label="Select number of meals">
-          <button type="button" class="meal-btn" data-meals="0">
+        <div class="meal-options meal-options-4" role="group" aria-label="Select meals for the day">
+          <button type="button" class="meal-btn" id="btn-meal-office" data-meal-type="none">
             <span class="meal-emoji">🏢</span>
-            <span class="meal-title">0 Meals</span>
-            <span class="meal-desc">Ate in office / Off</span>
+            <span class="meal-title">Office / Off</span>
+            <span class="meal-desc">0 Meals</span>
             <span class="meal-price">₹0</span>
           </button>
-          <button type="button" class="meal-btn" data-meals="1">
+          <button type="button" class="meal-btn" id="btn-meal-breakfast" data-meal-type="breakfast">
+            <span class="meal-emoji">🥣</span>
+            <span class="meal-title">Breakfast</span>
+            <span class="meal-desc">Morning</span>
+            <span class="meal-price" id="price-breakfast">₹50</span>
+          </button>
+          <button type="button" class="meal-btn" id="btn-meal-lunch" data-meal-type="lunch">
             <span class="meal-emoji">🍛</span>
-            <span class="meal-title">1 Meal</span>
-            <span class="meal-desc">One time</span>
-            <span class="meal-price" id="price-1-meal">₹125</span>
+            <span class="meal-title">Lunch</span>
+            <span class="meal-desc">Afternoon</span>
+            <span class="meal-price" id="price-lunch">₹100</span>
           </button>
-          <button type="button" class="meal-btn" data-meals="2">
+          <button type="button" class="meal-btn" id="btn-meal-dinner" data-meal-type="dinner">
             <span class="meal-emoji">🍲</span>
-            <span class="meal-title">2 Meals</span>
-            <span class="meal-desc">Two times</span>
-            <span class="meal-price" id="price-2-meals">₹250</span>
+            <span class="meal-title">Dinner</span>
+            <span class="meal-desc">Night</span>
+            <span class="meal-price" id="price-dinner">₹100</span>
           </button>
         </div>
 
-        <!-- Optional slot selector when 1 meal is chosen -->
-        <div id="slot-row" class="slot-row hidden">
-          <span class="field-label">Which meal?</span>
-          <div class="chip-group">
-            <button type="button" class="chip" data-slot="morning">Morning / Lunch</button>
-            <button type="button" class="chip" data-slot="evening">Evening / Dinner</button>
-          </div>
-        </div>
-
-        <div class="entry-details">
-          <div class="field-row">
-            <label for="day-rate">Rate for this day (₹)</label>
-            <input type="number" id="day-rate" min="0" step="1" />
-          </div>
-          <div class="field-row">
-            <label for="day-note">Note (optional)</label>
-            <input type="text" id="day-note" maxlength="200" placeholder="e.g. Ate lunch at office, guests..." />
-          </div>
+        <div class="field-row" style="margin-bottom: 16px;">
+          <label for="day-note">Note (optional)</label>
+          <input type="text" id="day-note" maxlength="200" placeholder="e.g. Ate lunch at office, guests..." />
         </div>
 
         <div class="logger-footer">
@@ -176,7 +167,7 @@
         <div id="calendar-grid" class="calendar-grid"></div>
 
         <div class="legend">
-          <span><i class="dot dot-2"></i> 2 Meals</span>
+          <span><i class="dot dot-2"></i> 2–3 Meals</span>
           <span><i class="dot dot-1"></i> 1 Meal</span>
           <span><i class="dot dot-0"></i> 0 Meals (Office)</span>
           <span><i class="dot dot-none"></i> Unlogged</span>
@@ -197,13 +188,12 @@
               <tr>
                 <th>Date</th>
                 <th>Meals</th>
-                <th>Rate</th>
                 <th>Amount</th>
                 <th>Note</th>
               </tr>
             </thead>
             <tbody id="log-tbody">
-              <tr><td colspan="5" class="empty-cell">No entries for this month yet.</td></tr>
+              <tr><td colspan="4" class="empty-cell">No entries for this month yet.</td></tr>
             </tbody>
           </table>
         </div>
@@ -466,10 +456,19 @@
           <label for="setting-maid-name">Maid / Cook Name</label>
           <input type="text" id="setting-maid-name" required />
         </div>
-        <div class="field-row">
-          <label for="setting-rate">Default Rate per Meal (₹)</label>
-          <input type="number" id="setting-rate" min="0" step="1" required />
-          <small class="muted">1 meal = 1× rate, 2 meals = 2× rate (e.g. ₹125 → ₹250)</small>
+        <div class="meal-rates-grid">
+          <div class="field-row">
+            <label for="setting-breakfast-rate">Breakfast (₹)</label>
+            <input type="number" id="setting-breakfast-rate" min="0" step="1" required />
+          </div>
+          <div class="field-row">
+            <label for="setting-lunch-rate">Lunch (₹)</label>
+            <input type="number" id="setting-lunch-rate" min="0" step="1" required />
+          </div>
+          <div class="field-row">
+            <label for="setting-dinner-rate">Dinner (₹)</label>
+            <input type="number" id="setting-dinner-rate" min="0" step="1" required />
+          </div>
         </div>
         <div class="backup-box">
           <span class="field-label">Data Backup &amp; Restore</span>

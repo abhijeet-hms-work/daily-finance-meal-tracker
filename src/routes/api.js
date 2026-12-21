@@ -72,12 +72,14 @@ async function handleApi(req, res, url) {
     const body = await readJsonBody(req);
     const db = readDb();
 
-    if (body.ratePerMeal !== undefined) {
-      const parsed = Number(body.ratePerMeal);
-      if (Number.isNaN(parsed) || parsed < 0) {
-        return sendJson(res, 400, { error: "Invalid ratePerMeal" });
+    for (const key of ["breakfastRate", "lunchRate", "dinnerRate"]) {
+      if (body[key] !== undefined) {
+        const parsed = Number(body[key]);
+        if (Number.isNaN(parsed) || parsed < 0) {
+          return sendJson(res, 400, { error: `Invalid ${key}` });
+        }
+        db.settings[key] = parsed;
       }
-      db.settings.ratePerMeal = parsed;
     }
 
     if (body.maidName !== undefined) {
@@ -100,28 +102,35 @@ async function handleApi(req, res, url) {
       }
       const body = await readJsonBody(req);
       const db = readDb();
-      const parsedMeals = Number(body.meals);
-      if (![0, 1, 2].includes(parsedMeals)) {
-        return sendJson(res, 400, { error: "Meals must be 0, 1, or 2" });
-      }
 
-      const effectiveRate =
-        body.rate !== undefined && !Number.isNaN(Number(body.rate)) && Number(body.rate) >= 0
-          ? Number(body.rate)
-          : db.settings.ratePerMeal;
+      const breakfast = Boolean(body.breakfast);
+      const lunch = Boolean(body.lunch);
+      const dinner = Boolean(body.dinner);
 
-      const total = parsedMeals * effectiveRate;
-      let slot = body.slot;
-      if (!slot) {
-        slot = parsedMeals === 0 ? "none" : parsedMeals === 1 ? "morning" : "both";
-      }
+      const bRate =
+        body.breakfastRate !== undefined && !Number.isNaN(Number(body.breakfastRate)) && Number(body.breakfastRate) >= 0
+          ? Number(body.breakfastRate)
+          : db.settings.breakfastRate;
+      const lRate =
+        body.lunchRate !== undefined && !Number.isNaN(Number(body.lunchRate)) && Number(body.lunchRate) >= 0
+          ? Number(body.lunchRate)
+          : db.settings.lunchRate;
+      const dRate =
+        body.dinnerRate !== undefined && !Number.isNaN(Number(body.dinnerRate)) && Number(body.dinnerRate) >= 0
+          ? Number(body.dinnerRate)
+          : db.settings.dinnerRate;
+
+      const meals = (breakfast ? 1 : 0) + (lunch ? 1 : 0) + (dinner ? 1 : 0);
+      const total = (breakfast ? bRate : 0) + (lunch ? lRate : 0) + (dinner ? dRate : 0);
 
       db.entries[date] = {
         date,
-        meals: parsedMeals,
-        rate: effectiveRate,
+        breakfast,
+        lunch,
+        dinner,
+        meals,
+        rates: { breakfast: bRate, lunch: lRate, dinner: dRate },
         total,
-        slot,
         note: body.note !== undefined ? String(body.note).slice(0, 200) : "",
         updatedAt: new Date().toISOString()
       };
@@ -585,10 +594,18 @@ async function handleApi(req, res, url) {
       .filter((d) => (!month ? true : d.startsWith(month)))
       .sort();
 
-    const rows = [["Date", "Meals", "Slot", "RatePerMeal", "TotalAmount", "Note"]];
+    const rows = [["Date", "Breakfast", "Lunch", "Dinner", "MealsCount", "TotalAmount", "Note"]];
     for (const d of dates) {
       const e = db.entries[d];
-      rows.push([e.date, e.meals, e.slot, e.rate, e.total, escapeCsvCell(e.note || "")]);
+      rows.push([
+        e.date,
+        e.breakfast ? "Yes" : "No",
+        e.lunch ? "Yes" : "No",
+        e.dinner ? "Yes" : "No",
+        e.meals,
+        e.total,
+        escapeCsvCell(e.note || "")
+      ]);
     }
 
     const csv = rows.map((r) => r.join(",")).join("\n");

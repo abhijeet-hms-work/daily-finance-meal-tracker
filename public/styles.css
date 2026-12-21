@@ -272,6 +272,32 @@ input:focus {
   margin-bottom: 16px;
 }
 
+.meal-options-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.meal-rates-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.meal-rates-grid input {
+  width: 100%;
+}
+
+.meal-btn.active[data-meal-type="none"] {
+  border-color: #64748b;
+  background: var(--slate-soft);
+}
+
+.meal-btn.active[data-meal-type="breakfast"],
+.meal-btn.active[data-meal-type="lunch"],
+.meal-btn.active[data-meal-type="dinner"] {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
 .meal-btn {
   border: 2px solid var(--border);
   background: var(--surface);
@@ -468,7 +494,8 @@ input:focus {
   outline-offset: 1px;
 }
 
-.cal-cell.meals-2 {
+.cal-cell.meals-2,
+.cal-cell.meals-3 {
   background: var(--green-soft);
   border-color: #a7f3d0;
 }
@@ -494,7 +521,8 @@ input:focus {
   line-height: 1.2;
 }
 
-.cal-cell.meals-2 .cal-badge { color: var(--green); }
+.cal-cell.meals-2 .cal-badge,
+.cal-cell.meals-3 .cal-badge { color: var(--green); }
 .cal-cell.meals-1 .cal-badge { color: var(--amber); }
 .cal-cell.meals-0 .cal-badge { color: var(--muted); }
 
@@ -565,7 +593,8 @@ input:focus {
   font-size: 0.76rem;
   font-weight: 700;
 }
-.pill-2 { background: var(--green-soft); color: var(--green); }
+.pill-2,
+.pill-3 { background: var(--green-soft); color: var(--green); }
 .pill-1 { background: var(--amber-soft); color: var(--amber); }
 .pill-0 { background: var(--slate-soft); color: var(--muted); }
 

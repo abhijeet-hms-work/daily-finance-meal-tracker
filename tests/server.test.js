@@ -53,7 +53,9 @@ test.after(() => {
 
 test("readDb initializes default settings and 3 starter EMIs", () => {
   const db = readDb();
-  assert.equal(db.settings.ratePerMeal, 125);
+  assert.equal(db.settings.breakfastRate, 50);
+  assert.equal(db.settings.lunchRate, 100);
+  assert.equal(db.settings.dinnerRate, 100);
   assert.equal(db.emis.length, 3);
   assert.equal(db.emis[0].emiType, "flexible");
   assert.equal(db.emis[1].emiType, "fixed");
@@ -91,22 +93,34 @@ test("API login, meal logging, future-date blocking, and EMI interest calculatio
   // Future date blocked
   const resFuture = mockRes();
   await handleApi(
-    mockReq("PUT", "/api/entries/2099-01-01", { meals: 2, rate: 125 }, cookie),
+    mockReq("PUT", "/api/entries/2099-01-01", { breakfast: true, lunch: true, dinner: false }, cookie),
     resFuture,
     new URL("http://localhost/api/entries/2099-01-01")
   );
   assert.equal(resFuture.statusCode, 400);
 
-  // Today meal saved
+  // Today meal saved: Breakfast (50) + Lunch (100) = 150
   const today = todayIsoDate();
   const resMeal = mockRes();
   await handleApi(
-    mockReq("PUT", `/api/entries/${today}`, { meals: 2, rate: 125 }, cookie),
+    mockReq("PUT", `/api/entries/${today}`, { breakfast: true, lunch: true, dinner: false }, cookie),
     resMeal,
     new URL(`http://localhost/api/entries/${today}`)
   );
   assert.equal(resMeal.statusCode, 200);
-  assert.equal(JSON.parse(resMeal.body).total, 250);
+  const savedMeal = JSON.parse(resMeal.body);
+  assert.equal(savedMeal.total, 150);
+  assert.equal(savedMeal.meals, 2);
+
+  // All 3 meals: 50 + 100 + 100 = 250
+  const resAllMeals = mockRes();
+  await handleApi(
+    mockReq("PUT", `/api/entries/${today}`, { breakfast: true, lunch: true, dinner: true }, cookie),
+    resAllMeals,
+    new URL(`http://localhost/api/entries/${today}`)
+  );
+  assert.equal(resAllMeals.statusCode, 200);
+  assert.equal(JSON.parse(resAllMeals.body).total, 250);
 
   // Monthly EMI auto-calculates interest = paid - actualCut
   const month = todayIsoMonth();

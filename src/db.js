@@ -38,7 +38,9 @@ function ensureDb() {
   if (!fs.existsSync(DB_FILE)) {
     const initial = {
       settings: {
-        ratePerMeal: 125,
+        breakfastRate: 50,
+        lunchRate: 100,
+        dinnerRate: 100,
         maidName: "Cook / Maid",
         currency: "₹"
       },
@@ -58,6 +60,13 @@ function ensureDb() {
 function readDb() {
   ensureDb();
   const db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+  if (!db.settings) db.settings = {};
+  if (db.settings.breakfastRate === undefined) db.settings.breakfastRate = 50;
+  if (db.settings.lunchRate === undefined) db.settings.lunchRate = 100;
+  if (db.settings.dinnerRate === undefined) db.settings.dinnerRate = 100;
+  if (!db.settings.maidName) db.settings.maidName = "Cook / Maid";
+  if (!db.settings.currency) db.settings.currency = "₹";
+
   if (!Array.isArray(db.expenses)) db.expenses = [];
   if (!Array.isArray(db.payments)) db.payments = [];
   if (!Array.isArray(db.emis)) db.emis = [];

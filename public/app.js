@@ -1,5 +1,11 @@
 const state = {
-  settings: { ratePerMeal: 125, maidName: "Cook / Maid", currency: "₹" },
+  settings: {
+    breakfastRate: 50,
+    lunchRate: 100,
+    dinnerRate: 100,
+    maidName: "Cook / Maid",
+    currency: "₹"
+  },
   entries: {},
   payments: [],
   expenses: [],
@@ -19,8 +25,9 @@ const state = {
   payViewYear: new Date().getFullYear(),
   payViewMonth: new Date().getMonth(),
   expCategory: "Personal",
-  draftMeals: null,
-  draftSlot: "morning"
+  draftBreakfast: false,
+  draftLunch: false,
+  draftDinner: false
 };
 
 function toIsoDate(d) {
@@ -106,21 +113,37 @@ async function fetchData() {
   renderAll();
 }
 
-async function saveEntry(meals, slotOverride) {
+function formatEntryShort(e) {
+  if (!e || e.meals === 0) return "Office";
+  const parts = [];
+  if (e.breakfast) parts.push("B");
+  if (e.lunch) parts.push("L");
+  if (e.dinner) parts.push("D");
+  if (parts.length === 0) return `${e.meals}×`;
+  return parts.join("·");
+}
+
+function formatEntryLabel(e) {
+  if (!e || e.meals === 0) return "0 Meals (Office)";
+  const parts = [];
+  if (e.breakfast) parts.push("Breakfast");
+  if (e.lunch) parts.push("Lunch");
+  if (e.dinner) parts.push("Dinner");
+  if (parts.length === 0) return `${e.meals} Meal${e.meals > 1 ? "s" : ""}`;
+  return parts.join(" + ");
+}
+
+async function saveEntry(breakfast, lunch, dinner) {
   if (state.selectedDate > toIsoDate(new Date())) {
     showToast("Cannot mark future dates");
     return;
   }
-  const rate = Number(document.getElementById("day-rate").value);
   const note = document.getElementById("day-note").value.trim();
-  const slot =
-    slotOverride ||
-    (meals === 0 ? "none" : meals === 2 ? "both" : state.draftSlot || "morning");
 
   const res = await fetch(`/api/entries/${state.selectedDate}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ meals, rate, slot, note })
+    body: JSON.stringify({ breakfast, lunch, dinner, note })
   });
 
   if (!res.ok) {
@@ -131,7 +154,7 @@ async function saveEntry(meals, slotOverride) {
   const saved = await res.json();
   state.entries[state.selectedDate] = saved;
   renderAll();
-  showToast(`Saved ${meals} meal${meals === 1 ? "" : "s"} (${formatCurrency(saved.total)})`);
+  showToast(`Saved: ${formatEntryLabel(saved)} (${formatCurrency(saved.total)})`);
 }
 
 async function clearSelectedDay() {
@@ -210,9 +233,12 @@ function renderHeaderAndStats() {
   document.getElementById("stat-balance-sub").textContent =
     `Accrued ${formatCurrency(allTimeAccrued)} · Paid ${formatCurrency(allTimePaid)}`;
 
-  const rate = state.settings.ratePerMeal;
-  document.getElementById("stat-rate").textContent = formatCurrency(rate);
-  document.getElementById("stat-two-rate").textContent = `2 meals = ${formatCurrency(rate * 2)}`;
+  const bRate = state.settings.breakfastRate ?? 50;
+  const lRate = state.settings.lunchRate ?? 100;
+  const dRate = state.settings.dinnerRate ?? 100;
+  document.getElementById("stat-rate").textContent =
+    `${formatCurrency(bRate)} / ${formatCurrency(lRate)} / ${formatCurrency(dRate)}`;
+  document.getElementById("stat-two-rate").textContent = "Breakfast · Lunch · Dinner";
 }
 
 function renderLogger() {
@@ -224,39 +250,32 @@ function renderLogger() {
   document.getElementById("btn-next-day").disabled = state.selectedDate >= todayStr;
   document.getElementById("selected-date-pretty").textContent = formatPrettyDate(state.selectedDate);
 
-  const activeRate = entry ? entry.rate : state.settings.ratePerMeal;
-  document.getElementById("day-rate").value = activeRate;
   document.getElementById("day-note").value = entry ? entry.note || "" : "";
 
-  document.getElementById("price-1-meal").textContent = formatCurrency(activeRate);
-  document.getElementById("price-2-meals").textContent = formatCurrency(activeRate * 2);
+  const bRate = state.settings.breakfastRate ?? 50;
+  const lRate = state.settings.lunchRate ?? 100;
+  const dRate = state.settings.dinnerRate ?? 100;
+  document.getElementById("price-breakfast").textContent = formatCurrency(bRate);
+  document.getElementById("price-lunch").textContent = formatCurrency(lRate);
+  document.getElementById("price-dinner").textContent = formatCurrency(dRate);
 
-  state.draftMeals = entry ? entry.meals : null;
-  state.draftSlot = entry && entry.slot ? entry.slot : "morning";
+  state.draftBreakfast = Boolean(entry && entry.breakfast);
+  state.draftLunch = Boolean(entry && entry.lunch);
+  state.draftDinner = Boolean(entry && entry.dinner);
 
-  document.querySelectorAll(".meal-btn").forEach((btn) => {
-    const m = Number(btn.dataset.meals);
-    btn.classList.toggle("active", state.draftMeals === m);
-  });
-
-  const slotRow = document.getElementById("slot-row");
-  if (state.draftMeals === 1) {
-    slotRow.classList.remove("hidden");
-  } else {
-    slotRow.classList.add("hidden");
-  }
-
-  document.querySelectorAll(".chip").forEach((chip) => {
-    chip.classList.toggle("active", chip.dataset.slot === state.draftSlot);
-  });
+  const isOffice = Boolean(entry && entry.meals === 0);
+  document.getElementById("btn-meal-office").classList.toggle("active", isOffice);
+  document.getElementById("btn-meal-breakfast").classList.toggle("active", state.draftBreakfast);
+  document.getElementById("btn-meal-lunch").classList.toggle("active", state.draftLunch);
+  document.getElementById("btn-meal-dinner").classList.toggle("active", state.draftDinner);
 
   const statusEl = document.getElementById("day-status");
   const clearBtn = document.getElementById("btn-clear-day");
   if (entry) {
-    statusEl.textContent = `Logged: ${entry.meals} meal${entry.meals === 1 ? "" : "s"} · ${formatCurrency(entry.total)}`;
+    statusEl.textContent = `Logged: ${formatEntryLabel(entry)} · ${formatCurrency(entry.total)}`;
     clearBtn.classList.remove("hidden");
   } else {
-    statusEl.textContent = "Not logged yet — tap 0, 1, or 2 meals";
+    statusEl.textContent = "Not logged yet — tap Breakfast, Lunch, Dinner, or Office";
     clearBtn.classList.add("hidden");
   }
 }
@@ -311,7 +330,7 @@ function renderCalendar() {
       badge.textContent = "";
     } else if (entry) {
       badge.textContent =
-        entry.meals === 0 ? "Office" : `${entry.meals}× ${formatCurrency(entry.total)}`;
+        entry.meals === 0 ? "Office" : `${formatEntryShort(entry)} ${formatCurrency(entry.total)}`;
     } else {
       badge.textContent = "—";
       badge.style.color = "#cbd5e1";
@@ -345,21 +364,17 @@ function renderLogTable() {
 
   if (entries.length === 0) {
     tbody.innerHTML =
-      '<tr><td colspan="5" class="empty-cell">No entries logged for this month yet.</td></tr>';
+      '<tr><td colspan="4" class="empty-cell">No entries logged for this month yet.</td></tr>';
     return;
   }
 
   for (const e of entries) {
     const tr = document.createElement("tr");
-    const slotText =
-      e.meals === 1 ? ` (${e.slot === "evening" ? "Evening" : "Morning"})` : "";
-    const mealLabel =
-      e.meals === 0 ? "0 Meals (Office)" : `${e.meals} Meal${e.meals > 1 ? "s" : ""}${slotText}`;
+    const mealLabel = formatEntryLabel(e);
 
     tr.innerHTML = `
       <td>${e.date}</td>
       <td><span class="pill pill-${e.meals}">${mealLabel}</span></td>
-      <td>${formatCurrency(e.rate)}</td>
       <td><strong>${formatCurrency(e.total)}</strong></td>
       <td class="muted">${escapeHtml(e.note || "")}</td>
     `;
@@ -446,29 +461,24 @@ document.getElementById("btn-current-month").addEventListener("click", () => {
   renderAll();
 });
 
-document.querySelectorAll(".meal-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const meals = Number(btn.dataset.meals);
-    saveEntry(meals);
-  });
+document.getElementById("btn-meal-office").addEventListener("click", () => {
+  saveEntry(false, false, false);
 });
 
-document.querySelectorAll(".chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    state.draftSlot = chip.dataset.slot;
-    saveEntry(1, state.draftSlot);
-  });
+document.getElementById("btn-meal-breakfast").addEventListener("click", () => {
+  saveEntry(!state.draftBreakfast, state.draftLunch, state.draftDinner);
 });
 
-document.getElementById("day-rate").addEventListener("input", (e) => {
-  const val = Number(e.target.value) || 0;
-  document.getElementById("price-1-meal").textContent = formatCurrency(val);
-  document.getElementById("price-2-meals").textContent = formatCurrency(val * 2);
+document.getElementById("btn-meal-lunch").addEventListener("click", () => {
+  saveEntry(state.draftBreakfast, !state.draftLunch, state.draftDinner);
+});
+
+document.getElementById("btn-meal-dinner").addEventListener("click", () => {
+  saveEntry(state.draftBreakfast, state.draftLunch, !state.draftDinner);
 });
 
 document.getElementById("btn-save-day").addEventListener("click", () => {
-  const meals = state.draftMeals !== null ? state.draftMeals : 1;
-  saveEntry(meals);
+  saveEntry(state.draftBreakfast, state.draftLunch, state.draftDinner);
 });
 
 document.getElementById("btn-clear-day").addEventListener("click", clearSelectedDay);
@@ -689,18 +699,22 @@ document.querySelectorAll(".modal-close").forEach((el) => {
 
 document.getElementById("btn-settings").addEventListener("click", () => {
   document.getElementById("setting-maid-name").value = state.settings.maidName;
-  document.getElementById("setting-rate").value = state.settings.ratePerMeal;
+  document.getElementById("setting-breakfast-rate").value = state.settings.breakfastRate ?? 50;
+  document.getElementById("setting-lunch-rate").value = state.settings.lunchRate ?? 100;
+  document.getElementById("setting-dinner-rate").value = state.settings.dinnerRate ?? 100;
   openModal("modal-settings");
 });
 
 document.getElementById("form-settings").addEventListener("submit", async (e) => {
   e.preventDefault();
   const maidName = document.getElementById("setting-maid-name").value.trim();
-  const ratePerMeal = Number(document.getElementById("setting-rate").value);
+  const breakfastRate = Number(document.getElementById("setting-breakfast-rate").value);
+  const lunchRate = Number(document.getElementById("setting-lunch-rate").value);
+  const dinnerRate = Number(document.getElementById("setting-dinner-rate").value);
   const res = await fetch("/api/settings", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ maidName, ratePerMeal })
+    body: JSON.stringify({ maidName, breakfastRate, lunchRate, dinnerRate })
   });
   if (res.ok) {
     state.settings = await res.json();
@@ -1141,7 +1155,10 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
   }
 
   document.getElementById("login-password").value = "";
-  await // People / Payables with Monthly Interest
+  await checkAuth();
+});
+
+// People / Payables with Monthly Interest
 function renderPayables() {
   const year = state.payViewYear;
   const month = state.payViewMonth;
