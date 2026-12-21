@@ -1478,9 +1478,6 @@ document.getElementById("btn-pay-curr-month").addEventListener("click", () => {
   renderPayables();
 });
 
-checkAuth();
-});
-
 document.getElementById("btn-logout").addEventListener("click", async () => {
   await fetch("/api/auth/logout", { method: "POST" });
   document.getElementById("app-shell").classList.add("hidden");

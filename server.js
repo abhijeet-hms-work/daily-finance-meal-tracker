@@ -22,7 +22,7 @@ function setSecurityHeaders(res) {
   res.setHeader("Referrer-Policy", "same-origin");
 }
 
-function serveStatic(reqPath, res) {
+function serveStatic(reqPath, res, headOnly = false) {
   const safePath = path.normalize(reqPath === "/" ? "/index.html" : reqPath);
   const fullPath = path.join(PUBLIC_DIR, safePath);
   if (!fullPath.startsWith(PUBLIC_DIR)) {
@@ -36,7 +36,7 @@ function serveStatic(reqPath, res) {
     }
     const ext = path.extname(fullPath);
     res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
-    res.end(content);
+    res.end(headOnly ? undefined : content);
   });
 }
 
@@ -48,8 +48,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/")) {
       return await handleApi(req, res, url);
     }
-    if (req.method === "GET") {
-      return serveStatic(url.pathname, res);
+    if (req.method === "GET" || req.method === "HEAD") {
+      return serveStatic(url.pathname, res, req.method === "HEAD");
     }
     return sendJson(res, 404, { error: "Not found" });
   } catch (err) {
