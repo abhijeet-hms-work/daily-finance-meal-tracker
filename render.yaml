@@ -5,12 +5,17 @@ services:
     plan: free
     buildCommand: ""
     startCommand: node server.js
+    healthCheckPath: /api/health
     envVars:
       - key: PORT
         value: 3000
-      - key: DATA_DIR
-        value: /app/data
+      - key: NODE_ENV
+        value: production
       - key: APP_EMAIL
-        value: your-email@example.com
+        sync: false
       - key: APP_PASSWORD
-        generateValue: true
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GIST_ID
+        sync: false

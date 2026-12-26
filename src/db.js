@@ -1,5 +1,5 @@
 const fs = require("fs");
-const { DATA_DIR, DB_FILE } = require("./config");
+const { DATA_DIR, DB_FILE, GITHUB_TOKEN, GIST_ID, GIST_FILENAME } = require("./config");
 
 const DEFAULT_EMIS = [
   {
@@ -83,15 +83,80 @@ function readDb() {
   return db;
 }
 
+let syncChain = Promise.resolve();
+
+function isGistEnabled() {
+  return Boolean(GITHUB_TOKEN && GIST_ID);
+}
+
+async function initDb() {
+  ensureDb();
+  if (!isGistEnabled()) return;
+  try {
+    const res = await fetch(`https://api.github.com/gists/${GIST_ID}`, {
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "daily-finance-meal-tracker"
+      }
+    });
+    if (!res.ok) {
+      console.error(`Gist load failed (${res.status}); using local db.json`);
+      return;
+    }
+    const gist = await res.json();
+    const file = gist.files && gist.files[GIST_FILENAME];
+    if (file && file.content) {
+      const parsed = JSON.parse(file.content);
+      const tmpFile = `${DB_FILE}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(parsed, null, 2), "utf8");
+      fs.renameSync(tmpFile, DB_FILE);
+      console.log(`Loaded database from GitHub Gist (${GIST_ID})`);
+    }
+  } catch (err) {
+    console.error("Gist load error:", err.message);
+  }
+}
+
+function queueGistSync(jsonText) {
+  if (!isGistEnabled()) return;
+  syncChain = syncChain
+    .then(async () => {
+      const res = await fetch(`https://api.github.com/gists/${GIST_ID}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${GITHUB_TOKEN}`,
+          Accept: "application/vnd.github+json",
+          "Content-Type": "application/json",
+          "User-Agent": "daily-finance-meal-tracker"
+        },
+        body: JSON.stringify({
+          files: {
+            [GIST_FILENAME]: { content: jsonText }
+          }
+        })
+      });
+      if (!res.ok) {
+        console.error(`Gist sync failed (${res.status})`);
+      }
+    })
+    .catch((err) => {
+      console.error("Gist sync error:", err.message);
+    });
+}
+
 function writeDb(data) {
   ensureDb();
+  const jsonText = JSON.stringify(data, null, 2);
   const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), "utf8");
+  fs.writeFileSync(tmpFile, jsonText, "utf8");
   fs.renameSync(tmpFile, DB_FILE);
+  queueGistSync(jsonText);
 }
 
 module.exports = {
   ensureDb,
+  initDb,
   readDb,
   writeDb
 };

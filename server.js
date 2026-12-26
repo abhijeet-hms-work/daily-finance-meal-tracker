@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const { URL } = require("url");
 const { PORT, PUBLIC_DIR } = require("./src/config");
-const { ensureDb } = require("./src/db");
+const { initDb } = require("./src/db");
 const { handleApi } = require("./src/routes/api");
 const { sendJson } = require("./src/utils");
 
@@ -58,9 +58,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-ensureDb();
-server.listen(PORT, () => {
-  console.log(`Daily Finance & Meal Tracker running at http://localhost:${PORT}`);
+initDb().then(() => {
+  server.listen(PORT, () => {
+    console.log(`Daily Finance & Meal Tracker running at http://localhost:${PORT}`);
+  });
 });
 
 function shutdown(signal) {

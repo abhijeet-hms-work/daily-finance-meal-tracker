@@ -14,6 +14,9 @@ const SESSION_SECRET =
 
 const COOKIE_NAME = "maid_session";
 const IS_PROD = process.env.NODE_ENV === "production";
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN || "";
+const GIST_ID = process.env.GIST_ID || "";
+const GIST_FILENAME = process.env.GIST_FILENAME || "db.json";
 
 module.exports = {
   PORT,
@@ -24,5 +27,8 @@ module.exports = {
   APP_PASSWORD,
   SESSION_SECRET,
   COOKIE_NAME,
-  IS_PROD
+  IS_PROD,
+  GITHUB_TOKEN,
+  GIST_ID,
+  GIST_FILENAME
 };
